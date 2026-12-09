@@ -15,6 +15,7 @@ use crate::{Msg, SECTIONS};
 #[derive(Default)]
 pub struct Ids {
     pub sidebar: WidgetId,
+    pub compact_nav: WidgetId,
     pub pages: Vec<WidgetId>,
     pub tiles: [WidgetId; 2],
     pub theme_caption: WidgetId,
@@ -97,58 +98,75 @@ pub(crate) fn page(
         })
 }
 
-pub fn build(ui: &mut Ui<Msg>, s: &Settings) -> Ids {
+pub fn build(ui: &mut Ui<Msg>, s: &Settings, compact: bool) -> Ids {
     let mut ids = Ids::default();
+    let names: Vec<&str> = SECTIONS.iter().map(|(name, _)| *name).collect();
     let items = SECTIONS
         .iter()
         .map(|(name, icon)| ListItem::new(name).icon(*icon, Tone::Accent))
         .collect();
     ui.build(|b| {
-        b.row()
-            .fill()
-            .align(Align::Stretch)
-            .align_items(Align::Stretch)
-            .children(|b| {
-                b.column()
-                    .width(196)
-                    .style(PanelStyle::Sidebar)
-                    .insets(Insets::new(10, 18, 10, 12))
-                    .spacing(12)
-                    .children(|b| {
-                        b.row()
-                            .spacing(10)
-                            .insets(Insets::new(8, 0, 0, 0))
-                            .align_items(Align::Center)
-                            .children(|b| {
-                                b.icon(Icon::Settings, 22).tone(Tone::Accent);
-                                b.heading("Settings");
-                            });
-                        b.list(VecModel { items })
-                            .transparent()
-                            .row_height(38)
-                            .fill()
-                            .on_select(Msg::Section)
-                            .bind(&mut ids.sidebar);
-                    });
-                b.stack().fill().style(PanelStyle::Window).children(|b| {
-                    let p = appearance(b, &mut ids, s);
-                    ids.pages.push(p);
-                    let p = display(b, &mut ids, s);
-                    ids.pages.push(p);
-                    let p = crate::network::build(b, &mut ids.net);
-                    ids.pages.push(p);
-                    let p = crate::remote::build(b, &mut ids.remote);
-                    ids.pages.push(p);
-                    let p = keyboard(b, &mut ids);
-                    ids.pages.push(p);
-                    let p = date_time(b, &mut ids, s);
-                    ids.pages.push(p);
-                    let p = storage(b, &mut ids);
-                    ids.pages.push(p);
-                    let p = about(b);
-                    ids.pages.push(p);
+        b.column().fill().children(|b| {
+            b.row()
+                .padding(10)
+                .spacing(12)
+                .style(PanelStyle::Sidebar)
+                .visible(compact)
+                .align_items(Align::Center)
+                .children(|b| {
+                    b.heading("Settings").fill();
+                    b.dropdown(&names, 0)
+                        .fill()
+                        .on_select(Msg::Section)
+                        .bind(&mut ids.compact_nav);
                 });
-            });
+            b.row()
+                .fill()
+                .align(Align::Stretch)
+                .align_items(Align::Stretch)
+                .children(|b| {
+                    b.column()
+                        .width(196)
+                        .visible(!compact)
+                        .style(PanelStyle::Sidebar)
+                        .insets(Insets::new(10, 18, 10, 12))
+                        .spacing(12)
+                        .children(|b| {
+                            b.row()
+                                .spacing(10)
+                                .insets(Insets::new(8, 0, 0, 0))
+                                .align_items(Align::Center)
+                                .children(|b| {
+                                    b.icon(Icon::Settings, 22).tone(Tone::Accent);
+                                    b.heading("Settings");
+                                });
+                            b.list(VecModel { items })
+                                .transparent()
+                                .row_height(38)
+                                .fill()
+                                .on_select(Msg::Section)
+                                .bind(&mut ids.sidebar);
+                        });
+                    b.stack().fill().style(PanelStyle::Window).children(|b| {
+                        let p = appearance(b, &mut ids, s);
+                        ids.pages.push(p);
+                        let p = display(b, &mut ids, s);
+                        ids.pages.push(p);
+                        let p = crate::network::build(b, &mut ids.net);
+                        ids.pages.push(p);
+                        let p = crate::remote::build(b, &mut ids.remote);
+                        ids.pages.push(p);
+                        let p = keyboard(b, &mut ids);
+                        ids.pages.push(p);
+                        let p = date_time(b, &mut ids, s);
+                        ids.pages.push(p);
+                        let p = storage(b, &mut ids);
+                        ids.pages.push(p);
+                        let p = about(b);
+                        ids.pages.push(p);
+                    });
+                });
+        });
     });
     ids
 }

@@ -50,6 +50,7 @@ When running on a portrait display (`height > width`), the compositor automatica
 - **Frameless Edge-to-Edge Windowing + Touch Swipe-to-Scroll** — maximized apps fill the entire work area without redundant desktop title bars (+76 px extra vertical space), and vertical finger swipes scroll any app smoothly without stray clicks.
 - **Floating Bottom Navigation Bar** — 4 large touch targets: **Home**, **Apps** (switcher + open-window badge), **Keys** (keyboard toggle), and **Close / Power**.
 - **Built-In On-Screen Touch Keyboard (OSK)** — two layers (`ABC` and `123`/symbols including `Esc`, `|`, `~`), one-shot `Shift` and `Ctrl` (for `Ctrl+C`/`Ctrl+D` in Terminal), arrow keys, `Tab`, `Del`, and `Enter`. Opening the keyboard automatically resizes the active app above it so prompts and text fields stay visible.
+- **Responsive Settings navigation** — the desktop sidebar becomes a full-width section picker on narrow windows, keeping each settings page readable on the iPhone screen.
 
 ### Native Pure-Rust Mobile Apps Added for iPhone 6
 

@@ -28,6 +28,7 @@ use alloc::string::String;
 
 use vibe_app::dialogs::{DialogMsg, Dialogs};
 use vibe_app::{Context, Resolution, Setting, Settings, WindowOptions};
+use vibe_gfx::Size;
 use vibe_rt::fs;
 use vibe_rt::process::Command;
 use vibe_ui::*;
@@ -55,6 +56,7 @@ const STORAGE: usize = 6;
 #[derive(Clone)]
 pub enum Msg {
     Section(usize),
+    Resized(Size),
     Settings(Settings),
     Visible(bool),
     Tick(u32),
@@ -84,6 +86,7 @@ struct SettingsApp {
     cx: Context<Msg>,
     ids: Ids,
     section: usize,
+    compact: bool,
     settings: Settings,
     known: bool,
     light: Palette,
@@ -112,7 +115,8 @@ impl SettingsApp {
             dark: cx.dark(),
             ..Settings::default()
         };
-        let mut ids = pages::build(ui, &settings);
+        let compact = ui.scale().logical(ui.size().w) < 640;
+        let mut ids = pages::build(ui, &settings, compact);
         let net = network::NetPage::new(core::mem::take(&mut ids.net), cx);
         let remote = remote::RemotePage::new(core::mem::take(&mut ids.remote), cx);
         cx.watch_settings(|s| Msg::Settings(s.clone()));
@@ -121,6 +125,7 @@ impl SettingsApp {
             cx: cx.clone(),
             ids,
             section: 0,
+            compact,
             settings,
             known: false,
             light,
@@ -147,8 +152,20 @@ impl SettingsApp {
             }
         }
         ui.set_selected(a.ids.sidebar, Some(a.section));
+        ui.set_selected(a.ids.compact_nav, Some(a.section));
+        ui.on_resize(Msg::Resized);
         a.show_section(ui);
+        a.adapt(ui, ui.size());
         a
+    }
+
+    fn adapt(&mut self, ui: &mut Ui<Msg>, size: Size) {
+        let compact = ui.scale().logical(size.w) < 640;
+        if compact != self.compact {
+            self.compact = compact;
+            ui.set_visible(self.ids.compact_nav, compact);
+            ui.set_visible(self.ids.sidebar, !compact);
+        }
     }
 
     fn show_section(&mut self, ui: &mut Ui<Msg>) {
@@ -455,9 +472,12 @@ impl App for SettingsApp {
             Msg::Section(i) => {
                 if i != self.section && i < SECTIONS.len() {
                     self.section = i;
+                    ui.set_selected(self.ids.sidebar, Some(i));
+                    ui.set_selected(self.ids.compact_nav, Some(i));
                     self.show_section(ui);
                 }
             }
+            Msg::Resized(size) => self.adapt(ui, size),
             Msg::Settings(s) => self.apply(ui, s),
             Msg::Visible(_) => self.update_ticking(ui),
             Msg::Tick(g) => {
