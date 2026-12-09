@@ -53,7 +53,7 @@ When running on a portrait display (`height > width`), the compositor automatica
 
 ### Native Pure-Rust Mobile Apps Added for iPhone 6
 
-- **Browser (`/bin/browser`)** — Fast, memory-safe, security-first GUI web browser: HTTPS-first **TLS 1.3 + X.509** certificate verification (111 Mozilla roots), **zero JavaScript** (immune to JS/DOM exploits), zero cookies/trackers, SSRF/private-IP refusal, streaming gzip, one-tap bookmarks, and clickable links.
+- **Browser (`/bin/browser`)** — Touch-first reader with back/forward, search-or-address navigation, saved bookmarks, clickable links, and cancelable background page loading so the window stays responsive. HTTPS connections are verified with **TLS 1.3 + X.509** (111 bundled roots); pages load without JavaScript, cookies, or referrers, and private-network destinations are refused. HTTP pages are clearly marked as not secure. The reader view favors quick, readable text, so interactive sites may look different.
 - **Photos (`/bin/viewer`)** — Native pure-Rust image gallery & decoder supporting **PNG** (via `vibe-flate` + all 5 scanline filters), **Baseline JPEG** (fixed-point integer IDCT, no `libm`), **BMP**, and **PPM**, with `Fit / 1:1 / 2x` touch zoom.
 - **Arcade (`/bin/arcade`)** — Pure-Rust **CHIP-8** retro emulator with a Game Boy-style **touch gamepad** (D-Pad + A/B, 3 retro palettes) and 3 built-in playable ROMs (*Breakout*, *Pong*, *IBM Demo*) plus `.ch8` file loading.
 
@@ -115,7 +115,7 @@ cargo xtask e2e                   # end-to-end display/input pixel tests
 - Runs in RAM (no internal NAND/ANS write driver yet — intentionally safe for existing installs).
 - IPv4 only over USB CDC-ECM (`usb0`); no Broadcom PCIe Wi-Fi, Bluetooth, audio, camera ISP, or 3D GPU drivers yet.
 - Single CPU (`cpu@0` boosted to 1.392 GHz); secondary Typhoon core (`cpu@1`) SMP bring-up not yet enabled.
-- Built-in cryptography is tested against standard vectors (Wycheproof / NIST CAVP) but unaudited — do not use for sensitive secrets.
+- Built-in cryptography is tested against standard vectors (Wycheproof / NIST CAVP) but unaudited — do not use for sensitive secrets. Browser transport checks reduce exposure, but do not replace an audited browser engine or make every website safe.
 
 ## Licence
 
