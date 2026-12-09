@@ -66,6 +66,7 @@ pub struct Engine {
     pub(crate) screen: Size,
     pub(crate) frame_interval: u64,
     pub(crate) reduce_motion: bool,
+    pub(crate) text_scale: u16,
     pub(crate) sw_cursor: bool,
     pub(crate) show_clock: bool,
     pub(crate) tz_minutes: i32,
@@ -203,7 +204,7 @@ impl Engine {
         let screen = Size::new(cfg.screen.w.clamp(64, vibe_gfx::MAX_DIM), cfg.screen.h.clamp(64, vibe_gfx::MAX_DIM));
         let phone_mode = screen.h > screen.w;
         let scale = Scale::new(vibe_proto::clamp_scale(res_of(screen), cfg.scale)).unwrap_or(Scale::ONE);
-        let look = Look::new_with_phone(fonts, cfg.dark, scale, phone_mode);
+        let look = Look::new_with_phone(fonts, cfg.dark, scale, phone_mode, cfg.text_scale);
         let corner_r = look.radius - look.line;
         let mut kbd = Keyboard::new(cfg.layout);
         kbd.repeat_delay = cfg.repeat_delay_ms;
@@ -212,6 +213,7 @@ impl Engine {
             screen,
             frame_interval: cfg.frame_interval_ms.max(1) as u64,
             reduce_motion: cfg.reduce_motion,
+            text_scale: cfg.text_scale,
             sw_cursor: cfg.software_cursor,
             show_clock: cfg.clock,
             tz_minutes: cfg.tz_minutes,
@@ -359,7 +361,7 @@ impl Engine {
         if scale == old {
             return;
         }
-        self.look = Look::new_with_phone(self.fonts, self.look.dark, scale, self.phone_mode);
+        self.look = Look::new_with_phone(self.fonts, self.look.dark, scale, self.phone_mode, self.text_scale);
         self.corner_r = self.look.radius - self.look.line;
         self.corner = corner_mask(self.corner_r);
         self.glyphs = GlyphCache::new(glyph_budget(scale));
@@ -498,7 +500,7 @@ impl Engine {
         if dark == self.look.dark {
             return;
         }
-        self.look = Look::new_with_phone(self.fonts, dark, self.look.s, self.phone_mode);
+        self.look = Look::new_with_phone(self.fonts, dark, self.look.s, self.phone_mode, self.text_scale);
         self.wallpaper = wallpaper(self.screen, dark);
         for w in &mut self.wins {
             w.title_dirty = true;
@@ -514,6 +516,27 @@ impl Engine {
         for c in ids {
             self.send(c, Event::ThemeChanged { dark });
         }
+        self.damage_all();
+        self.broadcast_settings();
+    }
+
+    /// Applies the system-wide text size without changing display density or window geometry.
+    pub fn set_text_scale(&mut self, text_scale: u16) {
+        if !vibe_proto::TEXT_SCALES.contains(&text_scale) || text_scale == self.text_scale {
+            return;
+        }
+        self.text_scale = text_scale;
+        self.look = Look::new_with_phone(self.fonts, self.look.dark, self.look.s, self.phone_mode, text_scale);
+        for w in &mut self.wins {
+            w.title_dirty = true;
+            w.snap_dirty = true;
+        }
+        self.panel.dirty = true;
+        self.launcher.dirty = true;
+        self.menu.dirty = true;
+        self.switcher.dirty = true;
+        self.phone.dirty_all();
+        self.osk.dirty = true;
         self.damage_all();
         self.broadcast_settings();
     }
@@ -600,6 +623,7 @@ impl Engine {
             reduce_motion: self.reduce_motion,
             clock_24h: self.clock_24h,
             scale: self.look.s.percent(),
+            text_scale: self.text_scale,
             resolution: res_of(self.screen),
             boot_resolution: res_of(self.boot_screen),
             fixed_resolution: self.fixed_resolution,
@@ -645,6 +669,16 @@ impl Engine {
                 let Some(k) = Scale::new(*v).filter(|_| vibe_proto::scale_allowed(res_of(self.screen), *v)) else { return false };
                 let c = k != self.look.s;
                 self.set_scale(k);
+                c
+            }
+            Setting::TextScale(v) => {
+                if !vibe_proto::TEXT_SCALES.contains(v) {
+                    return false;
+                }
+                let c = *v != self.text_scale;
+                if c {
+                    self.set_text_scale(*v);
+                }
                 c
             }
             Setting::Resolution { w, h } => {

@@ -173,8 +173,11 @@ where
         i.scale = k;
         i.window = win.id();
     }
+    let text_scale = conn.settings.as_ref().map_or(100, |s| s.text_scale);
     let mut ui = Ui::new(
-        crate::theme(fonts, conn.dark).scaled(k),
+        crate::theme(fonts, conn.dark)
+            .scaled(k)
+            .with_text_scale(text_scale),
         win.configured_size(),
     );
     let mut app = build(&mut ui, &cx);
@@ -287,7 +290,12 @@ impl<M: Clone + 'static> Looper<M> {
                 PEvent::ThemeChanged { dark } => {
                     self.cx.inner.borrow_mut().dark = dark;
                     if let Ok(f) = crate::fonts() {
-                        ui.set_theme(crate::theme(f, dark).scaled(ui.scale()));
+                        let text_scale = self.conn.settings.as_ref().map_or(100, |s| s.text_scale);
+                        ui.set_theme(
+                            crate::theme(f, dark)
+                                .scaled(ui.scale())
+                                .with_text_scale(text_scale),
+                        );
                     }
                     if let Some(m) = self.cx.theme_changed(dark) {
                         self.msgs.push(m);
@@ -300,6 +308,15 @@ impl<M: Clone + 'static> Looper<M> {
                     if k != ui.scale() {
                         ui.set_scale(k);
                         self.cx.inner.borrow_mut().scale = k;
+                    }
+                    let restyle = ui.theme().text_scale != settings.text_scale
+                        || ui.theme().dark != self.conn.dark;
+                    if restyle && let Ok(f) = crate::fonts() {
+                        ui.set_theme(
+                            crate::theme(f, self.conn.dark)
+                                .scaled(k)
+                                .with_text_scale(settings.text_scale),
+                        );
                     }
                     self.cx.inner.borrow_mut().screen = self.conn.screen;
                     let mut i = self.cx.inner.borrow_mut();

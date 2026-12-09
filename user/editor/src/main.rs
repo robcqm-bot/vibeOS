@@ -146,9 +146,6 @@ struct Editor {
     st_msg: WidgetId,
     st_state: WidgetId,
     st_pos: WidgetId,
-    st_lines: WidgetId,
-    st_enc: WidgetId,
-    st_eol: WidgetId,
     st_zoom: WidgetId,
     title: String,
     matches: Vec<Range<usize>>,
@@ -205,9 +202,6 @@ impl Editor {
             st_msg: WidgetId::NONE,
             st_state: WidgetId::NONE,
             st_pos: WidgetId::NONE,
-            st_lines: WidgetId::NONE,
-            st_enc: WidgetId::NONE,
-            st_eol: WidgetId::NONE,
             st_zoom: WidgetId::NONE,
             title: String::new(),
             matches: Vec::new(),
@@ -291,19 +285,6 @@ impl Editor {
                             .flat()
                             .tooltip("Find (Ctrl+F)")
                             .on_click(Msg::Find);
-                        b.spacer().fill();
-                        b.button("Wrap")
-                            .flat()
-                            .tooltip("Word wrap (Alt+Z)")
-                            .on_click(Msg::ToggleWrap);
-                        b.icon_button(Icon::Minus)
-                            .flat()
-                            .tooltip("Zoom out (Ctrl+-)")
-                            .on_click(Msg::Zoom(-1));
-                        b.icon_button(Icon::Plus)
-                            .flat()
-                            .tooltip("Zoom in (Ctrl+=)")
-                            .on_click(Msg::Zoom(1));
                     });
                 e.notice = b
                     .row()
@@ -391,15 +372,12 @@ impl Editor {
                     .bind(&mut e.area);
                 b.row()
                     .insets(Insets::xy(12, 4))
-                    .spacing(18)
+                    .spacing(8)
                     .style(PanelStyle::StatusBar)
                     .children(|b| {
                         b.label("").small().dim().fill().bind(&mut e.st_msg);
                         b.label("").small().tone(Tone::Accent).bind(&mut e.st_state);
                         b.label("").small().bind(&mut e.st_pos);
-                        b.label("").small().dim().bind(&mut e.st_lines);
-                        b.label("UTF-8").small().dim().bind(&mut e.st_enc);
-                        b.label("LF").small().dim().bind(&mut e.st_eol);
                         b.label("100%").small().dim().bind(&mut e.st_zoom);
                     });
             });
@@ -432,17 +410,6 @@ impl Editor {
             ""
         };
         ui.set_text(self.st_state, state);
-        ui.set_text(
-            self.st_enc,
-            if self.doc.lossy {
-                "Not UTF-8"
-            } else if self.doc.bom {
-                "UTF-8 BOM"
-            } else {
-                "UTF-8"
-            },
-        );
-        ui.set_text(self.st_eol, self.doc.ending.name());
     }
 
     fn status_pos(&mut self, ui: &mut Ui<Msg>) {
@@ -452,7 +419,6 @@ impl Editor {
             s.push_str(&format!(" ({} selected)", group(p.selected_chars)));
         }
         ui.set_text(self.st_pos, &s);
-        ui.set_text(self.st_lines, &format!("{} lines", group(p.lines)));
     }
 
     fn say(&mut self, ui: &mut Ui<Msg>, s: &str) {

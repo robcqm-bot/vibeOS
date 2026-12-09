@@ -19,6 +19,7 @@ pub struct Ids {
     pub pages: Vec<WidgetId>,
     pub tiles: [WidgetId; 2],
     pub theme_caption: WidgetId,
+    pub text_scale: WidgetId,
     pub motion: WidgetId,
     pub layout: WidgetId,
     pub layout_hint: WidgetId,
@@ -221,6 +222,22 @@ fn appearance(b: &mut Builder<'_, Msg>, ids: &mut Ids, s: &Settings) -> WidgetId
                             .bind(&mut ids.motion);
                     },
                 );
+            });
+            b.card().children(|b| {
+                b.heading("Text size");
+                b.caption(
+                    "Adjust text across vibeOS. Your choice applies immediately to every app.",
+                )
+                .wrap();
+                b.row().spacing(12).children(|b| {
+                    b.button("−")
+                        .tooltip("Smaller text")
+                        .on_click(Msg::TextScale(-1));
+                    b.label("").fill().bind(&mut ids.text_scale);
+                    b.button("+")
+                        .tooltip("Larger text")
+                        .on_click(Msg::TextScale(1));
+                });
             });
         },
     )

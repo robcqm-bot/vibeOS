@@ -777,12 +777,12 @@ impl Engine {
                 }
             }
             ShellTarget::Osk(r, c) => {
-                if let Some((key, mods, text)) = self.osk.activate(r, c) {
-                    if let Some(i) = self.focus.and_then(|f| self.idx(f)) {
-                        let (cl, cid) = (self.wins[i].client, self.wins[i].cid);
-                        self.send(cl, Event::Key { window: cid, key, mods, state: KeyState::Pressed, text });
-                        self.send(cl, Event::Key { window: cid, key, mods, state: KeyState::Released, text: None });
-                    }
+                if let Some((key, mods, text)) = self.osk.activate(r, c)
+                    && let Some(i) = self.focus.and_then(|f| self.idx(f))
+                {
+                    let (cl, cid) = (self.wins[i].client, self.wins[i].cid);
+                    self.send(cl, Event::Key { window: cid, key, mods, state: KeyState::Pressed, text });
+                    self.send(cl, Event::Key { window: cid, key, mods, state: KeyState::Released, text: None });
                 }
                 self.damage.add(self.osk.rect);
             }

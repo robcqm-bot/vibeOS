@@ -11,6 +11,7 @@
 //! | `reduce_motion` | `true`/`false` (`yes`/`no`, `on`/`off`, `1`/`0`) | `false` |
 //! | `clock_24h` | the same booleans | `true` |
 //! | `scale` | UI scale in percent: `100`, `125`, `150`, `175`, `200` | `100` |
+//! | `text_scale` | System text size: `100`, `115`, `130`, `150`, `175`, `200` | `100` |
 //! | `resolution` | screen mode `WIDTHxHEIGHT` (`1920x1200`) | the mode the display booted in |
 //!
 //! Parsing is total and tolerant: garbage (binary bytes, lines without `=`, bad values, a file
@@ -27,7 +28,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use vibe_proto::{Resolution, Setting, Settings, MAX_MODE_SIDE, SCALES, TZ_MAX_MINUTES, TZ_MIN_MINUTES};
+use vibe_proto::{Resolution, Setting, Settings, MAX_MODE_SIDE, SCALES, TEXT_SCALES, TZ_MAX_MINUTES, TZ_MIN_MINUTES};
 
 use crate::keymap::Layout;
 
@@ -50,6 +51,8 @@ pub const KEY_REDUCE_MOTION: &str = "reduce_motion";
 pub const KEY_CLOCK_24H: &str = "clock_24h";
 /// Key of the UI scale.
 pub const KEY_SCALE: &str = "scale";
+/// Key of the system-wide text size.
+pub const KEY_TEXT_SCALE: &str = "text_scale";
 /// Key of the screen resolution.
 pub const KEY_RESOLUTION: &str = "resolution";
 
@@ -281,6 +284,7 @@ pub fn entry(s: &Setting) -> (&'static str, String) {
         Setting::ReduceMotion(v) => (KEY_REDUCE_MOTION, b(*v)),
         Setting::Clock24h(v) => (KEY_CLOCK_24H, b(*v)),
         Setting::Scale(v) => (KEY_SCALE, format!("{}", v)),
+        Setting::TextScale(v) => (KEY_TEXT_SCALE, format!("{}", v)),
         Setting::Resolution { w, h } => (KEY_RESOLUTION, format!("{}x{}", w, h)),
     }
 }
@@ -332,6 +336,12 @@ pub fn apply_file(p: &Prefs, s: &mut Settings, warnings: &mut Vec<String>) {
             None => bad(KEY_SCALE, v),
         }
     }
+    if let Some(v) = p.get(KEY_TEXT_SCALE) {
+        match parse_text_scale(v) {
+            Some(k) => s.text_scale = k,
+            None => bad(KEY_TEXT_SCALE, v),
+        }
+    }
     if let Some(v) = p.get(KEY_RESOLUTION) {
         match parse_resolution(v) {
             Some(r) => s.resolution = r,
@@ -346,6 +356,12 @@ pub fn parse_scale(v: &str) -> Option<u16> {
     let v = v.strip_suffix('%').unwrap_or(v).trim_end();
     let n = parse_int(v)?;
     SCALES.iter().copied().find(|&s| s as i32 == n)
+}
+
+/// Parses a system text size: one of [`vibe_proto::TEXT_SCALES`], with an optional `%`.
+pub fn parse_text_scale(v: &str) -> Option<u16> {
+    let v = v.trim().strip_suffix('%').unwrap_or(v.trim()).trim();
+    v.parse::<u16>().ok().filter(|k| TEXT_SCALES.contains(k))
 }
 
 /// Parses a screen mode `WIDTHxHEIGHT` within the protocol's limits (at least 320x240, at
@@ -374,6 +390,8 @@ pub struct Overrides {
     pub clock_24h: Option<bool>,
     /// `scale=150`.
     pub scale: Option<u16>,
+    /// `textscale=130`.
+    pub text_scale: Option<u16>,
     /// `res=1920x1200`.
     pub resolution: Option<Resolution>,
 }
@@ -417,6 +435,10 @@ impl Overrides {
                 Some(("scale", v)) => match parse_scale(v) {
                     Some(k) => o.scale = Some(k),
                     None => warnings.push(format!("bad scale={} (100, 125, 150, 175 or 200)", v)),
+                },
+                Some(("textscale", v)) => match parse_text_scale(v) {
+                    Some(k) => o.text_scale = Some(k),
+                    None => warnings.push(format!("bad textscale={} (100, 115, 130, 150, 175 or 200)", v)),
                 },
                 Some(("res", v)) => match parse_resolution(v) {
                     Some(r) => o.resolution = Some(r),
@@ -470,6 +492,9 @@ pub fn resolve(file: Option<&[u8]>, o: &Overrides) -> Resolved {
     }
     if let Some(k) = o.scale {
         s.scale = k;
+    }
+    if let Some(k) = o.text_scale {
+        s.text_scale = k;
     }
     if let Some(r) = o.resolution {
         s.resolution = r;

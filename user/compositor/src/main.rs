@@ -247,6 +247,7 @@ fn main() -> i32 {
     let cfg = Config {
         screen,
         scale: settings.scale,
+        text_scale: settings.text_scale,
         boot_screen: Some(Size::new(info.width as i32, info.height as i32)),
         fixed_resolution: fixed,
         dark: settings.dark,

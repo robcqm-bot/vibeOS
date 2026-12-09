@@ -51,7 +51,10 @@ When running on a portrait display (`height > width`), the compositor automatica
 - **Floating Bottom Navigation Bar** — 4 large touch targets: **Home**, **Apps** (switcher + open-window badge), **Keys** (keyboard toggle), and **Close / Power**.
 - **Built-In On-Screen Touch Keyboard (OSK)** — two layers (`ABC` and `123`/symbols including `Esc`, `|`, `~`), one-shot `Shift` and `Ctrl` (for `Ctrl+C`/`Ctrl+D` in Terminal), arrow keys, `Tab`, `Del`, and `Enter`. Opening the keyboard automatically resizes the active app above it so prompts and text fields stay visible.
 - **Responsive Settings navigation** — the desktop sidebar becomes a full-width section picker on narrow windows, keeping each settings page readable on the iPhone screen.
-- **Responsive Files toolbar** — navigation and the current path stay on the first row; filtering and folder actions move to a second row on narrow screens so the controls remain easy to tap.
+- **Compact Files toolbar** — navigation, path, and filtering stay together in one touch-friendly row on the iPhone; secondary actions live in the overflow menu.
+- **System-wide text size** — Settings can raise or lower text from 100% to 200%; the choice applies live across apps and persists across boots, independently of display density.
+- **Compact Editor toolbar** — keeps file, undo/redo, and find actions in one touch-friendly row; view and zoom options remain available from the menu.
+- **2060 task-centered UX concept** — a single-scene, organic navigation model for the iPhone 6, documented in [docs/ux-2060-concept.md](docs/ux-2060-concept.md).
 
 ### Native Pure-Rust Mobile Apps Added for iPhone 6
 

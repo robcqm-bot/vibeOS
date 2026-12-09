@@ -63,6 +63,7 @@ enum Msg {
     /// Paint soon after a key press (the echo usually comes first and is painted with it).
     AfterKey,
     Theme(bool),
+    TextScale(u16),
     Copy,
     Paste,
     SelectAll,
@@ -101,6 +102,7 @@ struct App_ {
     sized: bool,
     /// The UI scale the cell metrics are set for.
     scale: Scale,
+    text_scale: u16,
     /// After a scale change: the canvas size asked for to keep the grid (cols, rows), which
     /// is kept until that size (or any other the user picks later) arrives.
     /// `(wanted size, grid, size it was asked from)`.
@@ -116,8 +118,9 @@ const PADDING: i32 = 8;
 /// `k ×` the padding. A window sized for `cols × rows` at 100 % and scaled by `k` (which is
 /// what the compositor and `vibe_app::run` do) then holds exactly the same grid: the terminal
 /// keeps its columns and rows and only its pixel size changes.
-fn set_scale(term: &mut Terminal, k: Scale) {
-    term.set_font_size(FONT_SIZE, PADDING);
+fn set_scale(term: &mut Terminal, k: Scale, text_scale: u16) {
+    let font = FONT_SIZE * text_scale as f32 / 100.0;
+    term.set_font_size(font, PADDING);
     let base = term.cell_size();
     if k.is_one() {
         return;
@@ -126,7 +129,7 @@ fn set_scale(term: &mut Terminal, k: Scale) {
         base.w * k.percent() as i32 / 100,
         base.h * k.percent() as i32 / 100,
     );
-    let mut size = k.pxf(FONT_SIZE);
+    let mut size = k.pxf(font);
     let floor = size * 0.8;
     loop {
         term.set_font_size(size, k.px(PADDING));
@@ -166,6 +169,7 @@ impl App_ {
     ) -> App_ {
         let mut term = term;
         term.set_scheme(scheme(cx.dark()));
+        let text_scale = cx.settings().map_or(100, |s| s.text_scale);
         let mut a = App_ {
             cx: cx.clone(),
             term,
@@ -190,6 +194,7 @@ impl App_ {
             shown_output: false,
             sized: false,
             scale: Scale::ONE,
+            text_scale,
             keep_grid: None,
         };
         let bg = a.term.config().scheme.bg;
@@ -215,6 +220,7 @@ impl App_ {
         });
         let _ = cx.watch_once(s.process(), signals::TERMINATED, |_| Msg::Exited);
         cx.on_theme_change(Msg::Theme);
+        cx.watch_settings(|s| Msg::TextScale(s.text_scale));
         a
     }
 
@@ -416,7 +422,7 @@ impl App_ {
                 let rescaled = k != self.scale;
                 if rescaled {
                     self.scale = k;
-                    set_scale(&mut self.term, k);
+                    set_scale(&mut self.term, k, self.text_scale);
                     let p = k.percent() as usize;
                     self.glyphs = GlyphCache::new(256 * 1024 * p * p / 10_000);
                     // Same grid, new cell size: ask for exactly the window that holds it (the
@@ -634,6 +640,20 @@ impl App for App_ {
                 let s = scheme(dark);
                 self.term.set_scheme(s);
                 self.frame();
+            }
+            Msg::TextScale(percent) => {
+                if percent != self.text_scale {
+                    self.text_scale = percent;
+                    set_scale(&mut self.term, self.scale, percent);
+                    let rect = ui.rect(self.canvas);
+                    let size = Size::new(rect.w, rect.h);
+                    if self.term.resize_to_fit(size) {
+                        self.sess.set_size(win_size(&self.term, size));
+                        self.watch_writable();
+                    }
+                    self.term.invalidate();
+                    self.frame();
+                }
             }
             Msg::Copy => self.copy(ui),
             Msg::Paste => ui.request(Request::GetClipboard),

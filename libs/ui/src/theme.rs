@@ -144,7 +144,11 @@ impl Scale {
     /// [`Scale::px`] for fractional lengths (radii, stroke widths, font sizes).
     #[inline]
     pub fn pxf(self, v: f32) -> f32 {
-        if self.0 == 100 { v } else { v * self.0 as f32 / 100.0 }
+        if self.0 == 100 {
+            v
+        } else {
+            v * self.0 as f32 / 100.0
+        }
     }
 
     /// Physical pixels back to logical units (rounded).
@@ -184,6 +188,8 @@ pub struct Theme {
     pub dark: bool,
     /// The UI scale the metrics below are computed for.
     pub scale: Scale,
+    /// System-wide typography size, independent of display density.
+    pub text_scale: u16,
     /// Colours.
     pub colors: Palette,
     /// Fonts.
@@ -224,6 +230,7 @@ impl Theme {
         Theme {
             dark,
             scale: Scale::ONE,
+            text_scale: 100,
             colors,
             fonts,
             font_size: 14.0,
@@ -260,6 +267,22 @@ impl Theme {
         t.control_padding = p(t.control_padding);
         t.icon_size = p(t.icon_size);
         t
+    }
+
+    /// Sets the system-wide text size while keeping it independent from display density.
+    /// Control and list row heights grow with text so larger settings do not clip labels.
+    pub fn with_text_scale(mut self, percent: u16) -> Theme {
+        let percent = percent.clamp(100, 200);
+        let ratio = percent as f32 / self.text_scale.max(1) as f32;
+        self.font_size *= ratio;
+        self.small_size *= ratio;
+        self.heading_size *= ratio;
+        self.title_size *= ratio;
+        self.mono_size *= ratio;
+        self.control_height = (self.control_height as f32 * ratio + 0.5) as i32;
+        self.row_height = (self.row_height as f32 * ratio + 0.5) as i32;
+        self.text_scale = percent;
+        self
     }
 
     /// Logical units to physical pixels at this theme's scale ([`Scale::px`]).

@@ -92,9 +92,10 @@
 //! to an older compositor gets [`ErrorCode::Malformed`] for a request it does not know.
 //! Additions since version 1 shipped: `GetSettings` (request 16), `SetSetting` (request 17),
 //! `Settings` (event 16); then the display settings: `GetFullSettings` (request 18) answered
-//! by `FullSettings` (event 17, every [`Settings`] field including the UI scale and the
+//! by `FullSettings` (event 17, every [`Settings`] field including the UI/text scales and the
 //! screen resolution), and the [`Setting::Scale`] / [`Setting::Resolution`] values (tags 5 and
-//! 6 of `SetSetting`). A client subscribed with `GetFullSettings` gets `FullSettings` (never
+//! 6 of `SetSetting`). Version 2 adds [`Settings::text_scale`] and [`Setting::TextScale`]
+//! (tag 7), the system-wide text size. A client subscribed with `GetFullSettings` gets `FullSettings` (never
 //! `Settings`) after every change; `Settings` keeps its version-1 encoding. `SetSize`
 //! (request 19) lets a client resize its own window.
 //!
@@ -119,7 +120,7 @@ use alloc::vec::Vec;
 
 /// Protocol version spoken by this crate. The compositor accepts clients with the same major
 /// version (this number); there is no negotiation beyond that.
-pub const VERSION: u16 = 1;
+pub const VERSION: u16 = 2;
 /// Maximum size of one encoded message in bytes.
 pub const MAX_BYTES: usize = 4096;
 /// Maximum number of handles carried by one message.
@@ -142,6 +143,8 @@ pub const TZ_MIN_MINUTES: i32 = -12 * 60;
 pub const TZ_MAX_MINUTES: i32 = 14 * 60;
 /// The UI scales (percent) accepted by [`Setting::Scale`].
 pub const SCALES: [u16; 5] = [100, 125, 150, 175, 200];
+/// System-wide text sizes, independent of display density.
+pub const TEXT_SCALES: [u16; 6] = [100, 115, 130, 150, 175, 200];
 /// Smallest logical screen width a scale may leave ([`scale_allowed`]).
 pub const MIN_LOGICAL_W: u32 = 800;
 /// Smallest logical screen height a scale may leave ([`scale_allowed`]).
@@ -667,6 +670,8 @@ pub struct Settings {
     pub clock_24h: bool,
     /// UI scale in percent (one of [`SCALES`]).
     pub scale: u16,
+    /// System-wide text size in percent (one of [`TEXT_SCALES`]).
+    pub text_scale: u16,
     /// The current screen mode (`0 × 0` in a preferences file: keep the boot mode).
     pub resolution: Resolution,
     /// The mode the display started in (always offered by [`resolution_choices`]).
@@ -687,6 +692,7 @@ impl Default for Settings {
             reduce_motion: false,
             clock_24h: true,
             scale: 100,
+            text_scale: 100,
             resolution: Resolution::default(),
             boot_resolution: Resolution::default(),
             fixed_resolution: false,
@@ -704,6 +710,7 @@ impl Settings {
             Setting::ReduceMotion(v) => self.reduce_motion = *v,
             Setting::Clock24h(v) => self.clock_24h = *v,
             Setting::Scale(v) => self.scale = *v,
+            Setting::TextScale(v) => self.text_scale = *v,
             Setting::Resolution { w, h } => self.resolution = Resolution::new(*w, *h),
         }
     }
@@ -733,6 +740,8 @@ pub enum Setting {
     /// UI scale in percent: one of [`SCALES`] allowed on the current screen
     /// ([`scale_allowed`]); others are rejected.
     Scale(u16),
+    /// System-wide text size in percent: one of [`TEXT_SCALES`].
+    TextScale(u16),
     /// Screen mode in pixels, one allowed by [`resolution_allowed`]. If the current scale
     /// is not allowed on the new mode it is lowered to [`clamp_scale`]. If the mode switch
     /// fails the desktop stays in its old mode and reports it in the next settings event.
@@ -1303,6 +1312,10 @@ impl Setting {
                 w.u16(*width);
                 w.u16(*h);
             }
+            Setting::TextScale(v) => {
+                w.u8(7);
+                w.u16(*v);
+            }
         }
         Ok(())
     }
@@ -1316,6 +1329,7 @@ impl Setting {
             4 => Setting::Clock24h(r.bool()?),
             5 => Setting::Scale(r.u16()?),
             6 => Setting::Resolution { w: r.u16()?, h: r.u16()? },
+            7 => Setting::TextScale(r.u16()?),
             _ => return Err(DecodeError::BadValue),
         })
     }
@@ -1681,6 +1695,7 @@ impl Event {
                 w.u16(settings.boot_resolution.width);
                 w.u16(settings.boot_resolution.height);
                 w.bool(settings.fixed_resolution);
+                w.u16(settings.text_scale);
             }
         }
         Ok(())
@@ -1751,6 +1766,7 @@ impl Event {
                     resolution: Resolution::new(r.u16()?, r.u16()?),
                     boot_resolution: Resolution::new(r.u16()?, r.u16()?),
                     fixed_resolution: r.bool()?,
+                    text_scale: r.u16()?,
                 },
             },
             op => return Err(DecodeError::UnknownOpcode(op)),

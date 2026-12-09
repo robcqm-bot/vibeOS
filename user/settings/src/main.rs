@@ -62,6 +62,7 @@ pub enum Msg {
     Tick(u32),
     Tile(bool, CanvasEvent),
     Motion(bool),
+    TextScale(i8),
     Layout(usize),
     Typed,
     Zone(usize),
@@ -241,6 +242,7 @@ impl SettingsApp {
             ui.set_text(self.ids.theme_caption, theme_caption(s.dark));
         }
         ui.set_checked(self.ids.motion, s.reduce_motion);
+        ui.set_text(self.ids.text_scale, &format!("{}%", s.text_scale));
         ui.set_selected(self.ids.layout, Some(if s.layout == "fr" { 1 } else { 0 }));
         ui.set_text(self.ids.layout_hint, layout_hint(&s.layout));
         ui.set_selected(self.ids.zone, Some(clock::zone_index(s.tz_minutes)));
@@ -487,6 +489,18 @@ impl App for SettingsApp {
             }
             Msg::Tile(dark, ev) => self.tile_event(ui, dark, ev),
             Msg::Motion(on) => self.set(Setting::ReduceMotion(on)),
+            Msg::TextScale(delta) => {
+                let scales = vibe_proto::TEXT_SCALES;
+                if let Some(index) = scales.iter().position(|&p| p == self.settings.text_scale) {
+                    let next = (index as isize + delta as isize).clamp(0, scales.len() as isize - 1)
+                        as usize;
+                    if let Some(&percent) = scales.get(next)
+                        && percent != self.settings.text_scale
+                    {
+                        self.set(Setting::TextScale(percent));
+                    }
+                }
+            }
             Msg::Layout(i) => self.set(Setting::Layout(String::from(if i == 1 {
                 "fr"
             } else {

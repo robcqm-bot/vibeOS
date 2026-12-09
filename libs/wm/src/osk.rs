@@ -341,9 +341,7 @@ pub(crate) fn render_osk(osk: &mut Osk, look: &Look, g: &mut GlyphCache) {
                 || (matches!(k.action, OskAction::Ctrl) && ctrl);
             let is_fn = !matches!(k.action, OskAction::Char(_)) || k.label == "space";
 
-            let bg = if is_pressed {
-                colors.accent
-            } else if k.accent || is_toggled {
+            let bg = if is_pressed || k.accent || is_toggled {
                 colors.accent
             } else if is_fn && k.label != "space" {
                 fn_bg

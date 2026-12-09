@@ -61,8 +61,10 @@ pub(crate) const PANEL_RADIUS: i32 = 14;
 pub(crate) const PANEL_RESERVE: i32 = PANEL_H + 2 * PANEL_MARGIN;
 
 impl Look {
-    pub fn new_with_phone(fonts: Fonts, dark: bool, s: Scale, phone: bool) -> Look {
-        let ui = if dark { Theme::dark(fonts) } else { Theme::light(fonts) }.scaled(s);
+    pub fn new_with_phone(fonts: Fonts, dark: bool, s: Scale, phone: bool, text_scale: u16) -> Look {
+        let ui = (if dark { Theme::dark(fonts) } else { Theme::light(fonts) })
+            .scaled(s)
+            .with_text_scale(text_scale);
         let c = &ui.colors;
         let (title_h, radius, line, reach) = (s.px(TITLE_H), s.px(RADIUS), s.line(), s.px(SHADOW_REACH));
         if dark {

@@ -410,9 +410,7 @@ impl Files {
         for id in [self.w.back, self.w.back_compact] {
             ui.set_enabled(id, back);
         }
-        for id in [self.w.forward, self.w.forward_compact] {
-            ui.set_enabled(id, forward);
-        }
+        ui.set_enabled(self.w.forward, forward);
         for id in [self.w.up, self.w.up_compact] {
             ui.set_enabled(id, up);
         }
@@ -943,7 +941,11 @@ impl Files {
     /// The toolbar's "More" menu: the folder menu, plus the places when the sidebar is
     /// hidden (small windows).
     fn more_menu(&mut self, ui: &mut Ui<Msg>) {
-        let r = ui.rect(self.w.more);
+        let r = ui.rect(if self.compact {
+            self.w.more_compact
+        } else {
+            self.w.more
+        });
         let at = Point::new(r.right(), r.bottom());
         if self.sidebar {
             self.folder_menu(ui, at);
@@ -951,6 +953,10 @@ impl Files {
         }
         let rw = !self.ro;
         let mut items = vec![
+            MenuItem::new("Forward", Msg::Forward)
+                .shortcut("Alt+Right")
+                .enabled(self.history.can_forward()),
+            MenuItem::separator(),
             MenuItem::new("New Folder\u{2026}", Msg::Cmd(Cmd::NewFolder))
                 .icon(Icon::Folder)
                 .enabled(rw),

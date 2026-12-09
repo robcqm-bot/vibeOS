@@ -200,7 +200,11 @@ pub struct AppEntry {
 impl AppEntry {
     /// Convenience constructor.
     pub fn new(name: &str, icon: Icon, command: &str) -> AppEntry {
-        AppEntry { name: String::from(name), icon, command: String::from(command) }
+        AppEntry {
+            name: String::from(name),
+            icon,
+            command: String::from(command),
+        }
     }
 }
 
@@ -234,6 +238,8 @@ pub struct Config {
     /// UI scale in percent (one of [`vibe_proto::SCALES`]; lowered to
     /// [`vibe_proto::clamp_scale`] if the screen is too small for it).
     pub scale: u16,
+    /// System-wide text size in percent (one of `vibe_proto::TEXT_SCALES`).
+    pub text_scale: u16,
     /// The mode the display booted in (offered by the Settings app; default: `screen`).
     pub boot_screen: Option<Size>,
     /// The display cannot change mode (firmware framebuffer): only `screen` is offered.
@@ -265,6 +271,7 @@ impl Default for Config {
             software_cursor: false,
             cursor_size: 32,
             scale: 100,
+            text_scale: 100,
             boot_screen: None,
             fixed_resolution: false,
             frame_interval_ms: 16,
