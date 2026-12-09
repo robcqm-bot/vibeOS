@@ -191,6 +191,7 @@ pub struct Files {
     /// when it did not change.
     stamp: (u64, u64),
     sidebar: bool,
+    compact: bool,
     clock: Clock,
     quit_after_op: bool,
     /// When the last load finished (ms): focus changes right after it need no refresh.
@@ -265,6 +266,7 @@ impl Files {
             typeahead_at: 0,
             stamp: (0, 0),
             sidebar: true,
+            compact: false,
             clock,
             quit_after_op: false,
             loaded_at: 0,
@@ -390,7 +392,7 @@ impl Files {
         self.cwd = path;
         self.hide_info(ui);
         if !same {
-            ui.set_text(self.w.search, "");
+            self.set_search_text(ui, "");
         }
         self.start_load(ui, same, select);
         self.chrome(ui);
@@ -398,11 +400,22 @@ impl Files {
 
     /// Path field, title, buttons, sidebar highlight, volume info.
     fn chrome(&mut self, ui: &mut Ui<Msg>) {
-        ui.set_text(self.w.path, &self.cwd);
+        self.set_path_text(ui, &self.cwd);
         ui.set_title(&format!("Files \u{2014} {}", display_name(&self.cwd)));
-        ui.set_enabled(self.w.back, self.history.can_back());
-        ui.set_enabled(self.w.forward, self.history.can_forward());
-        ui.set_enabled(self.w.up, parent(&self.cwd).is_some());
+        let (back, forward, up) = (
+            self.history.can_back(),
+            self.history.can_forward(),
+            parent(&self.cwd).is_some(),
+        );
+        for id in [self.w.back, self.w.back_compact] {
+            ui.set_enabled(id, back);
+        }
+        for id in [self.w.forward, self.w.forward_compact] {
+            ui.set_enabled(id, forward);
+        }
+        for id in [self.w.up, self.w.up_compact] {
+            ui.set_enabled(id, up);
+        }
         for (list, places) in [(self.w.favourites, true), (self.w.locations, false)] {
             let k = ui
                 .list_model::<Places>(list)
@@ -649,7 +662,7 @@ impl Files {
                     format!("Because {}", errors::reason(e)),
                 )
             } else if !filter {
-                let f = String::from(ui.text(self.w.search));
+                let f = String::from(ui.text(self.search_widget()));
                 (
                     true,
                     String::from("No matches"),
@@ -700,6 +713,38 @@ impl Files {
         self.sidebar = size.w >= 640;
         ui.set_visible(self.w.sidebar, self.sidebar);
         let small = size.w < 600;
+        if small != self.compact {
+            let focused = ui.focused();
+            let (path_from, path_to, search_from, search_to) = if small {
+                (
+                    self.w.path,
+                    self.w.path_compact,
+                    self.w.search,
+                    self.w.search_compact,
+                )
+            } else {
+                (
+                    self.w.path_compact,
+                    self.w.path,
+                    self.w.search_compact,
+                    self.w.search,
+                )
+            };
+            let path = String::from(ui.text(path_from));
+            let search = String::from(ui.text(search_from));
+            ui.set_text(path_to, &path);
+            ui.set_text(search_to, &search);
+            self.compact = small;
+            if focused == Some(path_from) {
+                ui.focus(path_to);
+                ui.select_text(path_to, 0..path.len());
+            } else if focused == Some(search_from) {
+                ui.focus(search_to);
+                ui.select_text(search_to, 0..search.len());
+            }
+        }
+        ui.set_visible(self.w.desktop_toolbar, !small);
+        ui.set_visible(self.w.mobile_toolbar, small);
         ui.set_visible(self.w.refresh, !small);
         ui.set_visible(self.w.new_folder, !small);
         let list_w = size.w - if self.sidebar { SIDEBAR_W } else { 0 };
@@ -710,6 +755,32 @@ impl Files {
             ui.set_columns(self.w.list, c);
             ui.set_list_sort(self.w.list, arrow);
         }
+    }
+
+    fn path_widget(&self) -> WidgetId {
+        if self.compact {
+            self.w.path_compact
+        } else {
+            self.w.path
+        }
+    }
+
+    fn search_widget(&self) -> WidgetId {
+        if self.compact {
+            self.w.search_compact
+        } else {
+            self.w.search
+        }
+    }
+
+    fn set_path_text(&self, ui: &mut Ui<Msg>, text: &str) {
+        ui.set_text(self.w.path, text);
+        ui.set_text(self.w.path_compact, text);
+    }
+
+    fn set_search_text(&self, ui: &mut Ui<Msg>, text: &str) {
+        ui.set_text(self.w.search, text);
+        ui.set_text(self.w.search_compact, text);
     }
 
     // ---- opening -------------------------------------------------------------------------------
@@ -1821,14 +1892,16 @@ impl Files {
                 ('h', false) => self.command(ui, Cmd::ToggleHidden),
                 ('n', true) => self.command(ui, Cmd::NewFolder),
                 ('l', false) => {
-                    ui.focus(self.w.path);
-                    let n = ui.text(self.w.path).len();
-                    ui.select_text(self.w.path, 0..n);
+                    let path = self.path_widget();
+                    ui.focus(path);
+                    let n = ui.text(path).len();
+                    ui.select_text(path, 0..n);
                 }
                 ('f', false) => {
-                    ui.focus(self.w.search);
-                    let n = ui.text(self.w.search).len();
-                    ui.select_text(self.w.search, 0..n);
+                    let search = self.search_widget();
+                    ui.focus(search);
+                    let n = ui.text(search).len();
+                    ui.select_text(search, 0..n);
                 }
                 _ => {}
             },
@@ -1841,12 +1914,13 @@ impl Files {
             Key::Right if m.alt => self.update(ui, Msg::Forward),
             Key::Enter if m.alt => self.command(ui, Cmd::Properties),
             Key::Escape => {
-                if !ui.text(self.w.search).is_empty() {
-                    ui.set_text(self.w.search, "");
+                let (path, search) = (self.path_widget(), self.search_widget());
+                if !ui.text(search).is_empty() {
+                    self.set_search_text(ui, "");
                     self.filter(ui);
                     ui.focus(self.w.list);
-                } else if focus == Some(self.w.path) || focus == Some(self.w.search) {
-                    ui.set_text(self.w.path, &self.cwd);
+                } else if focus == Some(path) || focus == Some(search) {
+                    self.set_path_text(ui, &self.cwd);
                     ui.focus(self.w.list);
                 } else {
                     ui.set_selection(self.w.list, &[]);
@@ -1883,14 +1957,26 @@ impl Files {
 
     fn filter(&mut self, ui: &mut Ui<Msg>) {
         let keep = self.selected_names(ui);
-        let text = String::from(ui.text(self.w.search));
+        let (source, mirror) = if self.compact {
+            (self.w.search_compact, self.w.search)
+        } else {
+            (self.w.search, self.w.search_compact)
+        };
+        let text = String::from(ui.text(source));
+        ui.set_text(mirror, &text);
         self.model_mut(ui).set_filter(&text);
         self.select_names(ui, &keep);
         self.status(ui);
     }
 
     fn path_submit(&mut self, ui: &mut Ui<Msg>) {
-        let input = String::from(ui.text(self.w.path));
+        let (source, mirror) = if self.compact {
+            (self.w.path_compact, self.w.path)
+        } else {
+            (self.w.path, self.w.path_compact)
+        };
+        let input = String::from(ui.text(source));
+        ui.set_text(mirror, &input);
         let p = resolve(&self.cwd, HOME, &input);
         match fs::metadata(&p) {
             Ok(m) if m.is_dir() => {

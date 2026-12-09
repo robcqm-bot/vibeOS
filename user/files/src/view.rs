@@ -11,6 +11,8 @@ pub const SIDEBAR_W: i32 = 188;
 
 #[derive(Default)]
 pub struct W {
+    pub desktop_toolbar: WidgetId,
+    pub mobile_toolbar: WidgetId,
     pub back: WidgetId,
     pub forward: WidgetId,
     pub up: WidgetId,
@@ -19,6 +21,14 @@ pub struct W {
     pub new_folder: WidgetId,
     pub refresh: WidgetId,
     pub more: WidgetId,
+    pub back_compact: WidgetId,
+    pub forward_compact: WidgetId,
+    pub up_compact: WidgetId,
+    pub path_compact: WidgetId,
+    pub search_compact: WidgetId,
+    pub new_folder_compact: WidgetId,
+    pub refresh_compact: WidgetId,
+    pub more_compact: WidgetId,
     pub info: WidgetId,
     pub info_error: WidgetId,
     pub info_note: WidgetId,
@@ -57,6 +67,7 @@ pub fn build(ui: &mut Ui<Msg>, w: &mut W, favourites: Places, locations: Places,
                     .insets(Insets::xy(10, 8))
                     .spacing(4)
                     .style(PanelStyle::Toolbar)
+                    .bind(&mut w.desktop_toolbar)
                     .children(|b| {
                         b.icon_button(Icon::ChevronLeft)
                             .tooltip("Back (Alt+Left)")
@@ -92,6 +103,57 @@ pub fn build(ui: &mut Ui<Msg>, w: &mut W, favourites: Places, locations: Places,
                             .tooltip("More")
                             .on_click(Msg::More)
                             .bind(&mut w.more);
+                    });
+                b.column()
+                    .visible(false)
+                    .bind(&mut w.mobile_toolbar)
+                    .children(|b| {
+                        b.row()
+                            .insets(Insets::xy(10, 5))
+                            .spacing(4)
+                            .style(PanelStyle::Toolbar)
+                            .children(|b| {
+                                b.icon_button(Icon::ChevronLeft)
+                                    .tooltip("Back (Alt+Left)")
+                                    .on_click(Msg::Back)
+                                    .bind(&mut w.back_compact);
+                                b.icon_button(Icon::ArrowUp)
+                                    .tooltip("Enclosing folder (Alt+Up)")
+                                    .on_click(Msg::Up)
+                                    .bind(&mut w.up_compact);
+                                b.text_field("")
+                                    .fill()
+                                    .min_width(80)
+                                    .on_submit(Msg::PathSubmit)
+                                    .bind(&mut w.path_compact);
+                                b.icon_button(Icon::More)
+                                    .tooltip("More")
+                                    .on_click(Msg::More)
+                                    .bind(&mut w.more_compact);
+                            });
+                        b.row()
+                            .insets(Insets::xy(10, 5))
+                            .spacing(4)
+                            .style(PanelStyle::Toolbar)
+                            .children(|b| {
+                                b.icon_button(Icon::ChevronRight)
+                                    .tooltip("Forward (Alt+Right)")
+                                    .on_click(Msg::Forward)
+                                    .bind(&mut w.forward_compact);
+                                b.text_field("")
+                                    .placeholder("Filter this folder")
+                                    .fill()
+                                    .on_change(Msg::Filter)
+                                    .bind(&mut w.search_compact);
+                                b.icon_button(Icon::Plus)
+                                    .tooltip("New folder (Ctrl+Shift+N)")
+                                    .on_click(Msg::Cmd(Cmd::NewFolder))
+                                    .bind(&mut w.new_folder_compact);
+                                b.icon_button(Icon::Refresh)
+                                    .tooltip("Refresh (F5)")
+                                    .on_click(Msg::Refresh)
+                                    .bind(&mut w.refresh_compact);
+                            });
                     });
                 // Messages (errors, notes), hidden until needed.
                 b.row()
