@@ -96,7 +96,7 @@ impl Engine {
                 }
             }
             if !self.has_visible_window()
-                && let Some(h) = self.phone.hit_home(p, self.apps.len())
+                && let Some(h) = self.phone.hit_home(p)
             {
                 return Hit::Phone(h);
             }
@@ -406,7 +406,7 @@ impl Engine {
                             self.phone.nav_dirty = true;
                             self.damage.add(self.phone.nav_rect);
                         }
-                        PhoneHit::HomeApp(_) => {
+                        PhoneHit::HomeIntent(_) | PhoneHit::HomeBack | PhoneHit::HomeContinue | PhoneHit::HomePage(_) | PhoneHit::HomeApp(_) => {
                             self.phone.home_dirty = true;
                             self.damage.add(self.phone.home_rect);
                         }
@@ -548,7 +548,7 @@ impl Engine {
                             self.phone.nav_dirty = true;
                             self.damage.add(self.phone.nav_rect);
                         }
-                        PhoneHit::HomeApp(_) => {
+                        PhoneHit::HomeIntent(_) | PhoneHit::HomeBack | PhoneHit::HomeContinue | PhoneHit::HomePage(_) | PhoneHit::HomeApp(_) => {
                             self.phone.home_dirty = true;
                             self.damage.add(self.phone.home_rect);
                         }
@@ -740,7 +740,27 @@ impl Engine {
             }
             ShellTarget::Phone(PhoneHit::HomeApp(idx)) => {
                 if let Some(a) = self.apps.get(idx) {
+                    self.phone.close_intent();
                     self.actions.push_back(HostAction::Launch { command: a.command.clone() });
+                }
+            }
+            ShellTarget::Phone(PhoneHit::HomeIntent(intent)) => {
+                self.phone.open_intent(intent, &self.apps);
+                self.damage.add(self.phone.home_rect);
+            }
+            ShellTarget::Phone(PhoneHit::HomeBack) => {
+                self.phone.close_intent();
+                self.damage.add(self.phone.home_rect);
+            }
+            ShellTarget::Phone(PhoneHit::HomePage(page)) => {
+                self.phone.set_home_page(page);
+                self.damage.add(self.phone.home_rect);
+            }
+            ShellTarget::Phone(PhoneHit::HomeContinue) => {
+                if let Some(id) = self.phone.recent_window.as_ref().map(|(id, _)| *id)
+                    && self.idx(id).is_some()
+                {
+                    self.unminimize(id);
                 }
             }
             ShellTarget::Phone(PhoneHit::Nav(PhoneNavBtn::Home)) => {
@@ -753,14 +773,14 @@ impl Engine {
                     .filter(|w| w.mapped && !w.dying)
                     .map(|w| w.id)
                     .collect();
-                if open_wins.len() > 1 {
+                if self.has_visible_window() && open_wins.len() > 1 {
                     self.open_switcher();
-                } else if let Some(&id) = open_wins.first() {
-                    if self.idx(id).is_some_and(|i| self.wins[i].minimized) {
-                        self.activate(id);
-                    } else {
+                } else {
+                    if self.has_visible_window() {
                         self.phone_go_home();
                     }
+                    self.phone.open_intent(crate::phone::PhoneIntent::All, &self.apps);
+                    self.damage.add(self.phone.home_rect);
                 }
             }
             ShellTarget::Phone(PhoneHit::Nav(PhoneNavBtn::Keyboard)) => {

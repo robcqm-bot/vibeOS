@@ -46,7 +46,7 @@ Nothing is flashed to NAND — vibeOS boots cleanly into RAM via `checkm8` → `
 When running on a portrait display (`height > width`), the compositor automatically switches from the desktop shell to **Phone Mode** (`scale=200` → `375×667` logical pt, exact iPhone 6 `@2x` Retina):
 
 - **Top Status Bar** — real local clock, active app title, live CPU/RAM mini-meters, and Quick Settings / Power menu.
-- **Always-On Touch Home Screen** — hero clock & date, hardware status badge, and a **3×4 squircle app grid** for all 12 GUI apps (*About, Widgets, Terminal, Agent, Files, Editor, Calculator, System Monitor, Settings, Photos, Arcade, Browser*).
+- **Intent-Led Touch Home Screen** — a single, quiet scene organized around **Encontrar**, **Crear** and **Continuar**, with a visible recent task and short labeled app routes; **Apps** opens the full paginated catalog or the open-window switcher.
 - **Frameless Edge-to-Edge Windowing + Touch Swipe-to-Scroll** — maximized apps fill the entire work area without redundant desktop title bars (+76 px extra vertical space), and vertical finger swipes scroll any app smoothly without stray clicks.
 - **Floating Bottom Navigation Bar** — 4 large touch targets: **Home**, **Apps** (switcher + open-window badge), **Keys** (keyboard toggle), and **Close / Power**.
 - **Built-In On-Screen Touch Keyboard (OSK)** — two layers (`ABC` and `123`/symbols including `Esc`, `|`, `~`), one-shot `Shift` and `Ctrl` (for `Ctrl+C`/`Ctrl+D` in Terminal), arrow keys, `Tab`, `Del`, and `Enter`. Opening the keyboard automatically resizes the active app above it so prompts and text fields stay visible.
@@ -54,7 +54,7 @@ When running on a portrait display (`height > width`), the compositor automatica
 - **Compact Files toolbar** — navigation, path, and filtering stay together in one touch-friendly row on the iPhone; secondary actions live in the overflow menu.
 - **System-wide text size** — Settings can raise or lower text from 100% to 200%; the choice applies live across apps and persists across boots, independently of display density.
 - **Compact Editor toolbar** — keeps file, undo/redo, and find actions in one touch-friendly row; view and zoom options remain available from the menu.
-- **2060 task-centered UX concept** — a single-scene, organic navigation model for the iPhone 6, documented in [docs/ux-2060-concept.md](docs/ux-2060-concept.md).
+- **2060 task-centered UX concept** — the native Home prototype now follows the single-scene, organic navigation model documented in [docs/ux-2060-concept.md](docs/ux-2060-concept.md); final legibility and touch validation still require an iPhone 6 session.
 
 ### Native Pure-Rust Mobile Apps Added for iPhone 6
 

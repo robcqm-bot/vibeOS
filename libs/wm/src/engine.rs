@@ -333,6 +333,15 @@ impl Engine {
         if self.osk.open {
             self.toggle_osk();
         }
+        let recent_window = self.mru.iter().find_map(|id| {
+            self.idx(*id).and_then(|i| {
+                let w = &self.wins[i];
+                (w.mapped && !w.dying && w.kind == vibe_proto::WindowKind::Normal)
+                    .then(|| (w.id, w.title.clone()))
+            })
+        });
+        self.phone.close_intent();
+        self.phone.set_recent_window(recent_window);
         let ids: Vec<u32> = self
             .wins
             .iter()

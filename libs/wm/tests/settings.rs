@@ -136,6 +136,7 @@ fn get_subscribes_and_set_applies_validates_and_broadcasts() {
             reduce_motion: true,
             clock_24h: false,
             scale: 100,
+            text_scale: 100,
             resolution: vibe_proto::Resolution::new(1280, 800),
             boot_resolution: vibe_proto::Resolution::new(1280, 800),
             fixed_resolution: false,

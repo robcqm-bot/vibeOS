@@ -1,13 +1,13 @@
 //! Portrait touch-phone shell (active automatically when `screen.h > screen.w`, e.g. iPhone 6
 //! at 750×1334 @2x = 375×667 logical pt):
 //! - Top status bar (clock, active app title, CPU/RAM meters, Quick Settings / Power button)
-//! - Always-on touch Home Screen (hero clock/date + 3-column squircle app grid)
+//! - Always-on touch Home Screen (task-centered organic navigation)
 //! - Bottom floating navigation bar (Home, Apps, Keyboard, Close/Power)
 
 use core::fmt::Write;
 
 use vibe_gfx::{
-    draw_text_elided, BlitMode, Canvas, Color, GlyphCache, Point, Rect, Size, Surface, TextStyle,
+    draw_text_elided, BlitMode, Canvas, Color, GlyphCache, Path, Point, Rect, Size, Surface, TextStyle,
 };
 use vibe_ui::{Icon, IconCache, Scale};
 
@@ -22,7 +22,8 @@ pub(crate) const NAV_MARGIN: i32 = 6;
 pub(crate) const NAV_RESERVE: i32 = NAV_BAR_H + 2 * NAV_MARGIN;
 
 fn style(look: &Look, size: f32, color: Color) -> TextStyle<'static> {
-    TextStyle::new(look.ui.fonts.ui, look.pxf(size), color)
+    let scaled = size * (look.ui.text_scale as f32 / 100.0);
+    TextStyle::new(look.ui.fonts.ui, look.pxf(scaled), color)
 }
 
 fn baseline(st: &TextStyle<'_>, y: i32, h: i32) -> i32 {
@@ -78,7 +79,19 @@ pub(crate) enum PhoneNavBtn {
 pub(crate) enum PhoneHit {
     StatusMenu,
     Nav(PhoneNavBtn),
+    HomeIntent(PhoneIntent),
+    HomeBack,
+    HomeContinue,
+    HomePage(usize),
     HomeApp(usize),
+}
+
+/// A task the user can start from the phone home scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PhoneIntent {
+    Find,
+    Create,
+    All,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -97,6 +110,10 @@ pub(crate) struct PhoneShell {
     pub nav_dirty: bool,
     pub home_dirty: bool,
     pub pressed: Option<PhoneHit>,
+    pub home_intent: Option<PhoneIntent>,
+    home_apps: alloc::vec::Vec<usize>,
+    home_page: usize,
+    pub recent_window: Option<(u32, alloc::string::String)>,
 }
 
 impl PhoneShell {
@@ -114,6 +131,10 @@ impl PhoneShell {
             nav_dirty: true,
             home_dirty: true,
             pressed: None,
+            home_intent: None,
+            home_apps: alloc::vec::Vec::new(),
+            home_page: 0,
+            recent_window: None,
         };
         p.place(screen, s);
         p
@@ -148,16 +169,63 @@ impl PhoneShell {
         Rect::new(pad + idx * slot, pad, slot, (self.nav_rect.h - 2 * pad).max(1))
     }
 
+    pub fn home_anchor_rect(&self, index: usize) -> Rect {
+        let pad = self.s.px(18);
+        let gap = self.s.px(10);
+        let half = (self.home_rect.w - 2 * pad - gap) / 2;
+        match index {
+            0 => Rect::new(pad, self.s.px(176), half, self.s.px(76)),
+            1 => Rect::new(pad + half + gap, self.s.px(176), half, self.s.px(76)),
+            _ => Rect::new(pad, self.s.px(268), self.home_rect.w - 2 * pad, self.s.px(82)),
+        }
+    }
+
+    pub fn home_back_rect(&self) -> Rect {
+        Rect::new(self.s.px(16), self.s.px(18), self.s.px(104), self.s.px(48))
+    }
+
+    pub fn home_page_rect(&self, direction: usize) -> Rect {
+        let pad = self.s.px(16);
+        let gap = self.s.px(8);
+        let width = (self.home_rect.w - 2 * pad - gap) / 2;
+        Rect::new(pad + direction as i32 * (width + gap), self.home_rect.h - self.s.px(58), width, self.s.px(44))
+    }
+
     pub fn home_app_rect(&self, index: usize) -> Rect {
-        let cols = 3i32;
-        let col = (index as i32) % cols;
-        let row = (index as i32) / cols;
-        let pad_x = self.s.px(16);
-        let grid_w = (self.home_rect.w - 2 * pad_x).max(cols);
-        let cell_w = grid_w / cols;
-        let cell_h = self.s.px(108);
-        let grid_y = self.s.px(136);
-        Rect::new(pad_x + col * cell_w, grid_y + row * cell_h, cell_w, cell_h)
+        let pad = self.s.px(16);
+        Rect::new(pad, self.s.px(112) + index as i32 * self.s.px(82), self.home_rect.w - 2 * pad, self.s.px(70))
+    }
+
+    fn intent_indices(intent: PhoneIntent, apps: &[AppEntry]) -> alloc::vec::Vec<usize> {
+        let names: &[&str] = match intent {
+            PhoneIntent::Find => &["Files", "Photos", "Browser"],
+            PhoneIntent::Create => &["Editor", "Calculator", "Arcade"],
+            PhoneIntent::All => return (0..apps.len()).collect(),
+        };
+        names.iter().filter_map(|name| apps.iter().position(|a| a.name.eq_ignore_ascii_case(name))).collect()
+    }
+
+    pub fn open_intent(&mut self, intent: PhoneIntent, apps: &[AppEntry]) {
+        self.home_intent = Some(intent);
+        self.home_apps = Self::intent_indices(intent, apps);
+        self.home_page = 0;
+        self.home_dirty = true;
+    }
+
+    pub fn close_intent(&mut self) {
+        self.home_intent = None;
+        self.home_apps.clear();
+        self.home_dirty = true;
+    }
+
+    pub fn set_home_page(&mut self, page: usize) {
+        self.home_page = page;
+        self.home_dirty = true;
+    }
+
+    pub fn set_recent_window(&mut self, recent: Option<(u32, alloc::string::String)>) {
+        self.recent_window = recent;
+        self.home_dirty = true;
     }
 
     pub fn hit_bars(&self, p: Point) -> Option<PhoneHit> {
@@ -180,14 +248,43 @@ impl PhoneShell {
         None
     }
 
-    pub fn hit_home(&self, p: Point, app_count: usize) -> Option<PhoneHit> {
+    pub fn hit_home(&self, p: Point) -> Option<PhoneHit> {
         if !self.home_rect.contains(p) {
             return None;
         }
         let l = Point::new(p.x - self.home_rect.x, p.y - self.home_rect.y);
-        for i in 0..app_count.min(12) {
-            if self.home_app_rect(i).inset(self.s.px(4), self.s.px(4)).contains(l) {
-                return Some(PhoneHit::HomeApp(i));
+        if self.home_intent.is_some() {
+            if self.home_back_rect().contains(l) {
+                return Some(PhoneHit::HomeBack);
+            }
+            let start = if self.home_intent == Some(PhoneIntent::All) { self.home_page * 5 } else { 0 };
+            let end = if self.home_intent == Some(PhoneIntent::All) { (start + 5).min(self.home_apps.len()) } else { self.home_apps.len() };
+            for (row, &app) in self.home_apps[start..end].iter().enumerate() {
+                if self.home_app_rect(row).inset(self.s.px(2), self.s.px(2)).contains(l) {
+                    return Some(PhoneHit::HomeApp(app));
+                }
+            }
+            if self.home_intent == Some(PhoneIntent::All) {
+                let page_count = self.home_apps.len().div_ceil(5);
+                for direction in 0..2 {
+                    let target = match direction {
+                        0 if self.home_page > 0 => Some(self.home_page - 1),
+                        1 if self.home_page + 1 < page_count => Some(self.home_page + 1),
+                        _ => None,
+                    };
+                    if target.is_some() && self.home_page_rect(direction).contains(l) {
+                        return target.map(PhoneHit::HomePage);
+                    }
+                }
+            }
+        } else {
+            for (i, intent) in [PhoneIntent::Find, PhoneIntent::Create].into_iter().enumerate() {
+                if self.home_anchor_rect(i).inset(self.s.px(2), self.s.px(2)).contains(l) {
+                    return Some(PhoneHit::HomeIntent(intent));
+                }
+            }
+            if self.recent_window.is_some() && self.home_anchor_rect(2).inset(self.s.px(2), self.s.px(2)).contains(l) {
+                return Some(PhoneHit::HomeContinue);
             }
         }
         None
@@ -376,65 +473,112 @@ pub(crate) fn render_phone_home(
     p.home_dirty = false;
     let colors = look.ui.colors;
     let (px, pxf) = (|v: i32| look.px(v), |v: f32| look.pxf(v));
-    let count = st.apps.len().min(12);
-    let app_rects: alloc::vec::Vec<Rect> = (0..count).map(|i| p.home_app_rect(i)).collect();
     let pressed_hit = p.pressed;
+    let back = p.home_back_rect();
+    let app_start = if p.home_intent == Some(PhoneIntent::All) { p.home_page * 5 } else { 0 };
+    let app_end = if p.home_intent == Some(PhoneIntent::All) { (app_start + 5).min(p.home_apps.len()) } else { p.home_apps.len() };
+    let visible_apps = &p.home_apps[app_start..app_end];
+    let app_items: alloc::vec::Vec<Rect> = visible_apps.iter().enumerate().map(|(row, _)| p.home_app_rect(row)).collect();
+    let page_buttons = [p.home_page_rect(0), p.home_page_rect(1)];
+    let page_count = p.home_apps.len().div_ceil(5);
+    let home_page = p.home_page;
+    let anchors = [p.home_anchor_rect(0), p.home_anchor_rect(1), p.home_anchor_rect(2)];
     let mut c = p.home_cache.canvas();
     c.clear(Color::TRANSPARENT);
 
-    // Hero Clock & Date
-    let (l1, l2) = st.clock.lines();
-    let clock_r = Rect::new(px(16), px(22), size.w - px(32), px(58));
-    text_centered(&mut c, g, &style(look, 48.0, colors.text), clock_r, l1.as_str());
-
-    let mut sub: Buf<64> = Buf::new();
-    let _ = write!(sub, "{}  \u{2022}  vibeOS n61", l2.as_str());
-    let sub_r = Rect::new(px(16), px(82), size.w - px(32), px(22));
-    text_centered(&mut c, g, &style(look, 14.0, colors.text_dim), sub_r, sub.as_str());
-
-    // Subtle frosted hardware pill
-    let pill_w = px(236);
-    let pill = Rect::new((size.w - pill_w) / 2, px(108), pill_w, px(22));
-    let pill_bg = if look.dark {
-        Color::rgba(255, 255, 255, 16)
-    } else {
-        Color::rgba(0, 40, 44, 14)
-    };
-    c.fill_rounded_rect(pill, pxf(11.0), pill_bg);
-    text_centered(
-        &mut c,
-        g,
-        &style(look, 10.5, colors.text_dim),
-        pill,
-        "iPhone 6 \u{2022} 1.39 GHz \u{2022} Z2 \u{2022} USB Net",
-    );
-
-    // 3x3 App Grid
-    for (i, cell) in app_rects.into_iter().enumerate() {
-        let a = &st.apps[i];
-        let hit_r = cell.inset(px(4), px(4));
-        if pressed_hit == Some(PhoneHit::HomeApp(i)) {
-            c.fill_rounded_rect(hit_r, pxf(18.0), look.btn_press);
+    if let Some(intent) = p.home_intent {
+        let label = match intent {
+            PhoneIntent::Find => "Inicio  /  Encontrar",
+            PhoneIntent::Create => "Inicio  /  Crear",
+            PhoneIntent::All => "Inicio  /  Aplicaciones",
+        };
+        if pressed_hit == Some(PhoneHit::HomeBack) {
+            c.fill_rounded_rect(back, pxf(22.0), look.btn_press);
         }
-        let (bg, fg) = app_tint(i, look.dark);
-        let bs = px(62);
-        let badge = Rect::new(cell.x + (cell.w - bs) / 2, cell.y + px(8), bs, bs);
-        c.fill_rounded_rect(badge, pxf(18.0), bg);
-        c.stroke_rounded_rect(
-            badge,
-            pxf(18.0),
-            look.line as f32,
-            if look.dark {
-                Color::rgba(255, 255, 255, 26)
-            } else {
-                Color::rgba(0, 40, 44, 22)
-            },
-        );
-        icons.draw_centered(&mut c, a.icon, badge, px(30), fg);
-
-        let lbl_r = Rect::new(cell.x + px(4), badge.bottom() + px(7), cell.w - px(8), px(20));
-        text_centered(&mut c, g, &style(look, 12.5, colors.text), lbl_r, &a.name);
+        text_centered(&mut c, g, &style(look, 14.0, colors.accent), back, "‹  Inicio");
+        let heading = Rect::new(px(16), px(72), size.w - px(32), px(34));
+        text_centered(&mut c, g, &style(look, 22.0, colors.text), heading, label);
+        for (row, &app_index) in visible_apps.iter().enumerate() {
+            let Some(app) = st.apps.get(app_index) else { continue };
+            let item = app_items[row];
+            if pressed_hit == Some(PhoneHit::HomeApp(app_index)) {
+                c.fill_rounded_rect(item.inset(px(2), px(2)), pxf(22.0), look.btn_press);
+            }
+            let node = Rect::new(item.x + px(8), item.y + (item.h - px(44)) / 2, px(44), px(44));
+            let (bg, fg) = app_tint(app_index, look.dark);
+            c.fill_rounded_rect(node, pxf(22.0), bg);
+            icons.draw_centered(&mut c, app.icon, node, px(22), fg);
+            let text = Rect::new(node.right() + px(12), item.y, item.right() - node.right() - px(18), item.h);
+            text_centered(&mut c, g, &style(look, 17.0, colors.text), text, &app.name);
+            let line_y = item.bottom() - px(1);
+            c.stroke_rect(Rect::new(item.x + px(64), line_y, item.w - px(76), px(1)), 1, colors.border);
+        }
+        if intent == PhoneIntent::All {
+            for (direction, &button) in page_buttons.iter().enumerate() {
+                let available = if direction == 0 { home_page > 0 } else { home_page + 1 < page_count };
+                let label = match direction { 0 => "‹  Anterior", _ => "Siguiente  ›" };
+                let color = if available { colors.accent } else { colors.text_disabled };
+                c.fill_rounded_rect(button, pxf(20.0), if pressed_hit == Some(PhoneHit::HomePage(if direction == 0 { home_page.saturating_sub(1) } else { home_page + 1 })) { look.btn_press } else { colors.control });
+                text_centered(&mut c, g, &style(look, 12.0, color), button, label);
+            }
+            let mut page_label: Buf<24> = Buf::new();
+            let _ = write!(page_label, "{} / {}", home_page + 1, page_count.max(1));
+            let page_status = Rect::new(px(128), size.h - px(70), size.w - px(256), px(24));
+            text_centered(&mut c, g, &style(look, 10.0, colors.text_dim), page_status, page_label.as_str());
+        } else {
+            let route = Rect::new(px(20), size.h - px(52), size.w - px(40), px(28));
+            text_centered(&mut c, g, &style(look, 11.0, colors.text_dim), route, "Elige una herramienta para continuar");
+        }
+        return;
     }
+
+    // The home scene is one quiet field: recent work is the focus, intent anchors are fixed.
+    let heading = Rect::new(px(18), px(24), size.w - px(36), px(42));
+    text_centered(&mut c, g, &style(look, 23.0, colors.text), heading, "¿Qué quieres hacer?");
+    let focus = Rect::new(px(22), px(82), size.w - px(44), px(62));
+    let mut focus_label: Buf<96> = Buf::new();
+    if let Some((_, title)) = &p.recent_window {
+        let _ = write!(focus_label, "Retomar  ·  {}", title);
+    } else {
+        let _ = write!(focus_label, "Tu espacio está listo");
+    }
+    text_centered(&mut c, g, &style(look, 15.0, colors.accent), focus, focus_label.as_str());
+
+    // Three stable touch anchors are connected by a light, static contour.
+    let [find, create, resume] = anchors;
+    let center_x = size.w as f32 * 0.5;
+    let mut fibers = Path::new();
+    fibers.move_to(center_x, pxf(150.0));
+    fibers.cubic_to(center_x - pxf(14.0), pxf(162.0), find.x as f32 + find.w as f32 * 0.5, find.y as f32 - pxf(12.0), find.x as f32 + find.w as f32 * 0.5, find.y as f32);
+    fibers.move_to(center_x, pxf(150.0));
+    fibers.cubic_to(center_x + pxf(14.0), pxf(162.0), create.x as f32 + create.w as f32 * 0.5, create.y as f32 - pxf(12.0), create.x as f32 + create.w as f32 * 0.5, create.y as f32);
+    fibers.move_to(center_x, pxf(150.0));
+    fibers.cubic_to(center_x, pxf(205.0), center_x, resume.y as f32 - pxf(18.0), center_x, resume.y as f32);
+    c.stroke_path(&fibers, pxf(1.4), if look.dark { Color::rgba(92, 224, 207, 78) } else { Color::rgba(12, 135, 124, 70) });
+
+    for (rect, label, detail, hit) in [
+        (find, "Encontrar", "archivos · fotos · web", PhoneHit::HomeIntent(PhoneIntent::Find)),
+        (create, "Crear", "texto · cálculo · juego", PhoneHit::HomeIntent(PhoneIntent::Create)),
+    ] {
+        let pressed = pressed_hit == Some(hit);
+        let fill = if pressed { look.btn_press } else if look.dark { Color::rgba(255, 255, 255, 12) } else { Color::rgba(12, 135, 124, 12) };
+        c.fill_rounded_rect(rect, pxf(28.0), fill);
+        c.stroke_rounded_rect(rect, pxf(28.0), pxf(1.0), if look.dark { Color::rgba(92, 224, 207, 92) } else { Color::rgba(12, 135, 124, 82) });
+        let title = Rect::new(rect.x + px(10), rect.y + px(8), rect.w - px(20), px(30));
+        let hint = Rect::new(rect.x + px(8), rect.y + px(40), rect.w - px(16), px(24));
+        text_centered(&mut c, g, &style(look, 17.0, colors.text), title, label);
+        text_centered(&mut c, g, &style(look, 10.5, colors.text_dim), hint, detail);
+    }
+    let resume_fill = if pressed_hit == Some(PhoneHit::HomeContinue) { look.btn_press } else if look.dark { Color::rgba(92, 224, 207, 20) } else { Color::rgba(12, 135, 124, 18) };
+    c.fill_rounded_rect(resume, pxf(30.0), resume_fill);
+    let resume_color = if p.recent_window.is_some() { colors.accent } else { colors.border };
+    c.stroke_rounded_rect(resume, pxf(30.0), pxf(1.2), resume_color);
+    let resume_title = Rect::new(resume.x + px(18), resume.y + px(8), resume.w - px(36), px(32));
+    let resume_hint = Rect::new(resume.x + px(18), resume.y + px(42), resume.w - px(36), px(24));
+    let resume_text = if p.recent_window.is_some() { colors.text } else { colors.text_dim };
+    text_centered(&mut c, g, &style(look, 17.0, resume_text), resume_title, "Continuar");
+    let hint = p.recent_window.as_ref().map_or("Sin tarea reciente", |(_, name)| name.as_str());
+    text_centered(&mut c, g, &style(look, 11.0, colors.text_dim), resume_hint, hint);
 }
 
 pub(crate) fn blit_surface(c: &mut Canvas<'_>, src: &Surface<'static>, at: Point) {

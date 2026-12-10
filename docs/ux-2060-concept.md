@@ -16,7 +16,7 @@ La dirección elegida combina:
 
 ## Modelo de interacción
 
-La persona empieza por lo que quiere hacer, no por el nombre de una app. Inicio presenta tres anclas estables: **Encontrar**, **Crear** y **Continuar**. Un foco contextual central permite retomar el trabajo reciente. Cada ancla abre hasta tres opciones con nombres claros dentro de la misma escena; **Ver todo** expande la lista verticalmente. Ningún gesto oculto es necesario para descubrir funciones.
+La persona empieza por lo que quiere hacer, no por el nombre de una app. Inicio presenta tres anclas estables: **Encontrar**, **Crear** y **Continuar**. Un foco contextual central permite retomar el trabajo reciente. Encontrar y Crear abren opciones breves con nombres claros dentro de la misma escena. El acceso fijo **Apps** abre el catálogo completo, en páginas verticales, o el selector de ventanas abiertas. Ningún gesto oculto es necesario para descubrir funciones.
 
 Las apps son herramientas que aparecen dentro de una tarea. Por ejemplo, `Encontrar → Archivos → contrato.pdf` abre el documento en Editor y conserva el punto de regreso. Una foto encontrada puede seguir disponible al pasar a Crear una nota. La ruta permanece legible y **Volver** deshace un paso; Inicio vuelve a las tres anclas.
 
